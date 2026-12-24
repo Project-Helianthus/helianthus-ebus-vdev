@@ -54,6 +54,49 @@ The emulator connects to the eBUS adapter as a passive listener. When the VRC700
 - Sensor fault fallback when data source is unavailable
 - Accepts B509 write commands silently
 
+## VR 81/2 discovery on HC1 (offline only)
+
+Run the in-memory tests from the repository root with
+`GOWORK=off go test -count=1 -run '^TestVR81' ./internal/device/thermostat`.
+They select `thermostat.VR81HC1DiscoveryProfile()` explicitly. The fixture
+registers no address and sends no measurements or status requests.
+
+**Keep this fixture out of YAML.** The current binary constructs a VR90
+even when given an unrecognised non-empty device type. A preferred address
+of `0x30` maps to the same target `0x35`. No VR 81/2 runtime option exists.
+
+The [synthetic example in the local responder contract](https://github.com/Project-Helianthus/helianthus-docs-ebus/blob/f730fbefbd5e84124a741c5d01f0a495ef868ce5/api/ebus-local-responder.md#minimal-synthetic-read-only-scope-and-ordinary-surfaces)
+uses invented identity fields. This offline replay uses the identity
+the contributor emulated at `0x35`. A [public FHEM scan](https://forum.fhem.de/index.php?topic=46098.300)
+shows matching family and version fields at `0x75` on another installation.
+The identity contains no serial number. Of the two recorded
+discovery destinations, only `0x35` matches this profile. The
+read-only classification applies to the request. Sending an answer on a
+live bus would be a write and could change HC1 association.
+
+- **Proven.** In [one reported exchange](https://github.com/Project-Helianthus/helianthus-docs-ebus/issues/1273#issuecomment-8030081128),
+  a calorMATIC 470 reported detection and HC1 association after an emulated
+  `V8100` reply (SW `0202`, HW `2502`). The HC2 flag read `00` both
+  before and after the reply. The compiled plan reproduces
+  the response bytes for the empty `10 → 35 07 04` request (hex).
+- **Hypothesis.** That reply alone may suffice for detection and HC1
+  association under the reported conditions.
+- **Unknown.** Behaviour of a physical VR 81/2, other firmware versions,
+  ACK timing and recovery after updates stop require isolated bench tests.
+  Verify measurement changes and expiry separately. Association alone
+  does not establish that the controller has a current temperature.
+
+The tests check each decoded request against its intended fields before
+comparing it with the selector. They also compare every field of the
+compiled plan with fixed expectations. The recorded exchange must contain
+exactly 20 bytes, including both ACKs. The tests check length and CRC
+on the request and response. A synthetic SYN delimits only the isolated
+request for the frame reader. It is absent from the recorded exchange.
+The tests check the inputs to malformed requests and compilation refusals
+separately because different cases can produce the same error. Conflicts
+and expired leases prevent compilation. Live arbitration, ACK generation
+and enforcement after installation belong to a separate integration test.
+
 ## Configuration
 
 ```yaml
